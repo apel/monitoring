@@ -65,25 +65,21 @@ SYNC_STATUS_SEVERITY = {
 }
 
 
-def sync_status_severity(status):
-    for prefix, severity in SYNC_STATUS_SEVERITY.items():
-        if status.startswith(prefix):
-            return severity
-    return -1
-
-
-def worst_sync_status(current_worst, status):
-    if sync_status_severity(status) > sync_status_severity(current_worst):
-        return status
+def pick_worst_sync_status(current_worst, label):
+    """
+    Return whichever of the two SyncStatus is more severe: 2 for
+    "CRITICAL", 1 for "WARNING", 0 for "OK", -1 for an unrecognised label.
+    Ties keep `current_worst`.
+    """
+    if SYNC_STATUS_SEVERITY.get(label, -1) > SYNC_STATUS_SEVERITY.get(current_worst, -1):
+        return label
     return current_worst
 
 
-def sync_status_label(status):
+def simplify_sync_status(status):
     """
     Drop the bracketed detail message (e.g. "[ Current month ]") from a
-    SyncStatus string, leaving just the bare word: "OK", "WARNING" or
-    "CRITICAL". The detail is specific to a single month, so it doesn't
-    carry over cleanly once statuses are combined across a site's months.
+    SyncStatus, leaving just the bare word: "OK", "WARNING" or "CRITICAL".
     """
     for prefix in SYNC_STATUS_SEVERITY:
         if status.startswith(prefix):
@@ -91,7 +87,7 @@ def sync_status_label(status):
     return status
 
 
-def summarize_gridsitesync_by_site(request=None):
+def summarise_gridsitesync_by_site(request=None):
     """
     Collapse GridSiteSync's one-row-per-site-per-month records into one
     summary row per site: the earliest RecordStart, the latest RecordEnd,
@@ -101,13 +97,14 @@ def summarize_gridsitesync_by_site(request=None):
     summaries = {}
 
     for record in GridSiteSync.objects.all():
+        status_label = simplify_sync_status(record.SyncStatus)
         summary = summaries.setdefault(record.SiteName, {
             'SiteName': record.SiteName,
             'RecordStart': None,
             'RecordEnd': None,
             'RecordCountInDb': 0,
             'RecordCountPublished': 0,
-            'SyncStatus': record.SyncStatus,
+            'SyncStatus': status_label,
         })
 
         if record.RecordStart and (summary['RecordStart'] is None or record.RecordStart < summary['RecordStart']):
@@ -117,12 +114,11 @@ def summarize_gridsitesync_by_site(request=None):
 
         summary['RecordCountInDb'] += record.RecordCountInDb
         summary['RecordCountPublished'] += record.RecordCountPublished
-        summary['SyncStatus'] = worst_sync_status(summary['SyncStatus'], record.SyncStatus)
+        summary['SyncStatus'] = pick_worst_sync_status(summary['SyncStatus'], status_label)
 
     summaries = sorted(summaries.values(), key=lambda s: s['SiteName'].lower())
 
     for summary in summaries:
-        summary['SyncStatus'] = sync_status_label(summary['SyncStatus'])
         summary['url'] = reverse(
             'gridsitesync-detail',
             kwargs={'SiteName': summary['SiteName']},
@@ -193,7 +189,7 @@ class GridSiteSyncViewSet(viewsets.ReadOnlyModelViewSet):
         last_fetched = GridSiteSync.objects.aggregate(Max('fetched'))['fetched__max']
 
         response = {
-            'records': summarize_gridsitesync_by_site(request),
+            'records': summarise_gridsitesync_by_site(request),
             'last_fetched': last_fetched
         }
         return Response(response)

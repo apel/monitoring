@@ -34,8 +34,8 @@
   {% for record in records %}
   <tr onmouseover="this.className='highlight-row'" onmouseout="this.className='tabletext'" class="tabletext">
     <td><a href="{% url 'gridsitesync-detail' SiteName=record.SiteName %}">{{ record.SiteName }}</a></td>
-    <td>{{ record.RecordStart|date:"Y-m-d H:i O"|default:"n/a" }}</td>
-    <td>{{ record.RecordEnd|date:"Y-m-d H:i O"|default:"n/a" }}</td>
+    <td>{{ record.RecordStart|date:"Y-m"|default:"n/a" }}</td>
+    <td>{{ record.RecordEnd|date:"Y-m"|default:"n/a" }}</td>
     <td>{{ record.RecordCountInDb|intcomma }}</td>
     <td>{{ record.RecordCountPublished|intcomma }}</td>
     <td>{{ record.SyncStatus }}</td>

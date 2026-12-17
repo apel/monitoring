@@ -11,9 +11,9 @@ For example: http://ip-address/publishing/grid/BelGrid-UCL/
 It is not supposed to be used without passing the name of the site.
 
 The url http://ip-address/publishing/gridsync/ shows a sync table, and it's probably the most important bit of the personality 'apel-data-validation'.
-This table contains data related to many sites, specifically number of jobs being published vs in the db, and this number is shown for every (available) month of each site.
+This table contains data related to many sites, specifically number of jobs being published vs in the db. It shows one summary row per site: the record start/end spans that site's earliest and latest dates, the job counts are totalled across all of that site's months, and the synchronisation status shown is the worst one found among those months.
 
-Clicking on any name in the first column (containing site names) allows to access a similar table which only shows the data relative to that site.
+Clicking on any name in the first column (containing site names) allows to access a similar table which only shows the data relative to that site, broken down by month.
 This more specific table is such that the first columns shows the months for which we have data (for that site).
 Clicking on the month allows to open another table that shows data for that month and site only, divided by submithost.
 
