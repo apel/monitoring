@@ -78,6 +78,19 @@ def worst_sync_status(current_worst, status):
     return current_worst
 
 
+def sync_status_label(status):
+    """
+    Drop the bracketed detail message (e.g. "[ Current month ]") from a
+    SyncStatus string, leaving just the bare word: "OK", "WARNING" or
+    "CRITICAL". The detail is specific to a single month, so it doesn't
+    carry over cleanly once statuses are combined across a site's months.
+    """
+    for prefix in SYNC_STATUS_SEVERITY:
+        if status.startswith(prefix):
+            return prefix
+    return status
+
+
 def summarize_gridsitesync_by_site(request=None):
     """
     Collapse GridSiteSync's one-row-per-site-per-month records into one
@@ -109,6 +122,7 @@ def summarize_gridsitesync_by_site(request=None):
     summaries = sorted(summaries.values(), key=lambda s: s['SiteName'].lower())
 
     for summary in summaries:
+        summary['SyncStatus'] = sync_status_label(summary['SyncStatus'])
         summary['url'] = reverse(
             'gridsitesync-detail',
             kwargs={'SiteName': summary['SiteName']},
