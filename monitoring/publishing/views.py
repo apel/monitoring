@@ -66,10 +66,10 @@ SYNC_STATUS_SEVERITY = {
 
 
 def pick_worst_sync_status(current_worst, label):
-    """
-    Return whichever of the two SyncStatus is more severe: 2 for
-    "CRITICAL", 1 for "WARNING", 0 for "OK", -1 for an unrecognised label.
-    Ties keep `current_worst`.
+    """Return whichever of the two SyncStatus labels is more severe.
+
+    Severity is 2 for "CRITICAL", 1 for "WARNING", 0 for "OK", and -1 for
+    an unrecognised label. Ties keep `current_worst`.
     """
     if SYNC_STATUS_SEVERITY.get(label, -1) > SYNC_STATUS_SEVERITY.get(current_worst, -1):
         return label
@@ -77,9 +77,10 @@ def pick_worst_sync_status(current_worst, label):
 
 
 def simplify_sync_status(status):
-    """
-    Drop the bracketed detail message (e.g. "[ Current month ]") from a
-    SyncStatus, leaving just the bare word: "OK", "WARNING" or "CRITICAL".
+    """Simplify a SyncStatus string down to its bare status word.
+
+    Drops the bracketed detail message (e.g. "[ Current month ]"),
+    leaving just "OK", "WARNING" or "CRITICAL".
     """
     for prefix in SYNC_STATUS_SEVERITY:
         if status.startswith(prefix):
@@ -88,11 +89,12 @@ def simplify_sync_status(status):
 
 
 def summarise_gridsitesync_by_site(request=None):
-    """
-    Collapse GridSiteSync's one-row-per-site-per-month records into one
-    summary row per site: the earliest RecordStart, the latest RecordEnd,
-    the total published/in-db counts, and the worst SyncStatus seen across
-    that site's months. Used for both the HTML page and the JSON API.
+    """Collapse GridSiteSync's per-site-per-month records into one row per site.
+
+    For each site, combines all of its months into a single summary: the
+    earliest RecordStart, the latest RecordEnd, the total published/in-db
+    counts, and the worst SyncStatus seen. Used for both the HTML page and
+    the JSON API.
     """
     summaries = {}
 
