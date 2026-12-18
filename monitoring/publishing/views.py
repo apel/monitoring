@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
 from rest_framework.renderers import TemplateHTMLRenderer
 from rest_framework.response import Response
-from rest_framework.pagination import PageNumberPagination
+from rest_framework.reverse import reverse
 
 
 from monitoring.publishing.models import (
@@ -58,6 +58,78 @@ def update_dict_stdout_and_returncode(single_dict, date, warn_days=7, crit_days=
     return single_dict
 
 
+SYNC_STATUS_SEVERITY = {
+    'CRITICAL': 2,
+    'WARNING': 1,
+    'OK': 0,
+}
+
+
+def pick_worst_sync_status(current_worst, label):
+    """Return whichever of the two SyncStatus labels is more severe.
+
+    Severity is 2 for "CRITICAL", 1 for "WARNING", 0 for "OK", and -1 for
+    an unrecognised label. Ties keep `current_worst`.
+    """
+    if SYNC_STATUS_SEVERITY.get(label, -1) > SYNC_STATUS_SEVERITY.get(current_worst, -1):
+        return label
+    return current_worst
+
+
+def simplify_sync_status(status):
+    """Simplify a SyncStatus string down to its bare status word.
+
+    Drops the bracketed detail message (e.g. "[ Current month ]"),
+    leaving just "OK", "WARNING" or "CRITICAL".
+    """
+    for prefix in SYNC_STATUS_SEVERITY:
+        if status.startswith(prefix):
+            return prefix
+    return status
+
+
+def summarise_gridsitesync_by_site(request=None):
+    """Collapse GridSiteSync's per-site-per-month records into one row per site.
+
+    For each site, combines all of its months into a single summary: the
+    earliest RecordStart, the latest RecordEnd, the total published/in-db
+    counts, and the worst SyncStatus seen. Used for both the HTML page and
+    the JSON API.
+    """
+    summaries = {}
+
+    for record in GridSiteSync.objects.all():
+        status_label = simplify_sync_status(record.SyncStatus)
+        summary = summaries.setdefault(record.SiteName, {
+            'SiteName': record.SiteName,
+            'RecordStart': None,
+            'RecordEnd': None,
+            'RecordCountInDb': 0,
+            'RecordCountPublished': 0,
+            'SyncStatus': status_label,
+        })
+
+        if record.RecordStart and (summary['RecordStart'] is None or record.RecordStart < summary['RecordStart']):
+            summary['RecordStart'] = record.RecordStart
+        if record.RecordEnd and (summary['RecordEnd'] is None or record.RecordEnd > summary['RecordEnd']):
+            summary['RecordEnd'] = record.RecordEnd
+
+        summary['RecordCountInDb'] += record.RecordCountInDb
+        summary['RecordCountPublished'] += record.RecordCountPublished
+        summary['SyncStatus'] = pick_worst_sync_status(summary['SyncStatus'], status_label)
+
+    summaries = sorted(summaries.values(), key=lambda s: s['SiteName'].lower())
+
+    for summary in summaries:
+        summary['url'] = reverse(
+            'gridsitesync-detail',
+            kwargs={'SiteName': summary['SiteName']},
+            request=request,
+        )
+
+    return summaries
+
+
 class GridSiteViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = GridSite.objects.all()
     serializer_class = GridSiteSerializer
@@ -102,15 +174,10 @@ class GridSiteViewSet(viewsets.ReadOnlyModelViewSet):
         return response
 
 
-class GridSiteSyncPagination(PageNumberPagination):
-    page_size = 1000  # Number of items to be fetched per page
-
-
 class GridSiteSyncViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = GridSiteSync.objects.all()
     serializer_class = GridSiteSyncSerializer
     lookup_field = 'SiteName'
-    pagination_class = GridSiteSyncPagination
 
     # When a single site is showed (retrieve function used), the template
     # is different than the one used when showing a list of sites
@@ -123,12 +190,11 @@ class GridSiteSyncViewSet(viewsets.ReadOnlyModelViewSet):
     def list(self, request):
         last_fetched = GridSiteSync.objects.aggregate(Max('fetched'))['fetched__max']
 
-        response = super(GridSiteSyncViewSet, self).list(request)
-        response.data = {
-            'records': response.data,
+        response = {
+            'records': summarise_gridsitesync_by_site(request),
             'last_fetched': last_fetched
         }
-        return response
+        return Response(response)
 
     def retrieve(self, request, SiteName=None):
         last_fetched = GridSiteSync.objects.aggregate(Max('fetched'))['fetched__max']
